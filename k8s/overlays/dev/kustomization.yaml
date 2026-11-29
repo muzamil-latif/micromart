@@ -6,19 +6,19 @@ resources:
 images:
   - name: micromart-auth
     newName: ghcr.io/muzamil-latif/micromart-auth
-    newTag: latest
+    newTag: db3f9aa120cbc65603d31b4f32a7d427c1f60379
   - name: micromart-catalog
     newName: ghcr.io/muzamil-latif/micromart-catalog
-    newTag: latest
+    newTag: db3f9aa120cbc65603d31b4f32a7d427c1f60379
   - name: micromart-cart
     newName: ghcr.io/muzamil-latif/micromart-cart
-    newTag: latest
+    newTag: db3f9aa120cbc65603d31b4f32a7d427c1f60379
   - name: micromart-order
     newName: ghcr.io/muzamil-latif/micromart-order
-    newTag: latest
+    newTag: db3f9aa120cbc65603d31b4f32a7d427c1f60379
   - name: micromart-payment
     newName: ghcr.io/muzamil-latif/micromart-payment
-    newTag: latest
+    newTag: db3f9aa120cbc65603d31b4f32a7d427c1f60379
   - name: micromart-notification
     newName: ghcr.io/muzamil-latif/micromart-notification
-    newTag: latest
+    newTag: db3f9aa120cbc65603d31b4f32a7d427c1f60379
