@@ -121,3 +121,25 @@ The Order service calls `POST /payments/charge`. On:
 - **200** → extract `payment_ref`, mark order as `paid`
 - **402** → mark order as `failed`, surface decline reason to the caller
 - **5xx / timeout** → treat as transient; retry with same `order_id` (idempotent)
+
+---
+
+## Operational endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness probe: the process is up |
+| `GET /ready` | Readiness probe: dependencies are reachable |
+| `GET /metrics` | Prometheus metrics |
+
+## Configuration
+
+`PORT` sets the listening port (default `8005`). Other variables are listed above and in the root `.env.example`.
+
+## Container
+
+```bash
+docker build -t micromart-payment .
+```
+
+The image runs as a non-root user and includes a `HEALTHCHECK` against `/health`.

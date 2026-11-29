@@ -1,11 +1,20 @@
+# Python
 __pycache__/
 *.pyc
 *.pyo
-.env
-.env.*
 *.egg-info/
-.DS_Store
-node_modules/
 venv/
 .venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and local config (the template .env.example IS committed)
+.env
+.env.*
+!.env.example
+
+# Logs and generated files
 *.log
+rendered.yaml
+node_modules/
+.DS_Store

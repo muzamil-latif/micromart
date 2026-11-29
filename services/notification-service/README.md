@@ -88,3 +88,25 @@ The service declares the exchange and queue on startup, binding them with the ro
 | Orders | 8004 | Order placement saga |
 | Payments | 8005 | Mock payment gateway |
 | **Notifications** | **8006** | **Event consumer (this service)** |
+
+---
+
+## Operational endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness probe: the process is up |
+| `GET /ready` | Readiness probe: dependencies are reachable |
+| `GET /metrics` | Prometheus metrics |
+
+## Configuration
+
+`PORT` sets the listening port (default `8006`). Other variables are listed above and in the root `.env.example`.
+
+## Container
+
+```bash
+docker build -t micromart-notification .
+```
+
+The image runs as a non-root user and includes a `HEALTHCHECK` against `/health`.

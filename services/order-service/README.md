@@ -174,3 +174,25 @@ Order statuses: `pending` → `paid` | `failed`
 | Cart | `DELETE /cart/{user_id}/clear` | Clear after payment |
 | Payment | `POST /payments/charge` | Charge `{ order_id, user_id, amount, payment_method }` → `{ payment_ref }` |
 | Catalog | `PUT /products/{id}/stock` | Decrement stock `{ stock_quantity }` |
+
+---
+
+## Operational endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness probe: the process is up |
+| `GET /ready` | Readiness probe: dependencies are reachable |
+| `GET /metrics` | Prometheus metrics |
+
+## Configuration
+
+`PORT` sets the listening port (default `8004`). Other variables are listed above and in the root `.env.example`.
+
+## Container
+
+```bash
+docker build -t micromart-order .
+```
+
+The image runs as a non-root user and includes a `HEALTHCHECK` against `/health`.

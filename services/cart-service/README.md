@@ -128,3 +128,25 @@ GET /products/{id}
 → 200 { id, name, price, stock_quantity, ... }
 → 404 if not found
 ```
+
+---
+
+## Operational endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness probe: the process is up |
+| `GET /ready` | Readiness probe: dependencies are reachable |
+| `GET /metrics` | Prometheus metrics |
+
+## Configuration
+
+`PORT` sets the listening port (default `8003`). Other variables are listed above and in the root `.env.example`.
+
+## Container
+
+```bash
+docker build -t micromart-cart .
+```
+
+The image runs as a non-root user and includes a `HEALTHCHECK` against `/health`.

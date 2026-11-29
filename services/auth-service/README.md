@@ -98,3 +98,25 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+---
+
+## Operational endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness probe: the process is up |
+| `GET /ready` | Readiness probe: dependencies are reachable |
+| `GET /metrics` | Prometheus metrics |
+
+## Configuration
+
+`PORT` sets the listening port (default `8001`). Other variables are listed above and in the root `.env.example`.
+
+## Container
+
+```bash
+docker build -t micromart-auth .
+```
+
+The image runs as a non-root user and includes a `HEALTHCHECK` against `/health`.
