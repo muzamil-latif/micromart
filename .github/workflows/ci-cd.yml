@@ -116,7 +116,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build image for scanning
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: services/${{ matrix.service }}-service
           load: true
@@ -135,7 +135,7 @@ jobs:
           exit-code: "0"
 
       - name: Push image to GitHub Container Registry
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: services/${{ matrix.service }}-service
           push: true
