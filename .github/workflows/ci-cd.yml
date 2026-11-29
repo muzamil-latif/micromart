@@ -1,62 +1,171 @@
-name: MicroMart CI/CD
+name: ci-cd
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - 'services/auth-service/**'
-      - 'services/catalog-service/**'
-      - 'services/cart-service/**'
-      - 'services/order-service/**'
-      - 'services/payment-service/**'
-      - 'services/notification-service/**'
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-push:
+  lint:
+    name: Lint (ruff)
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        service:
-          - name: auth-service
-            image: micromart-auth
-          - name: catalog-service
-            image: micromart-catalog
-          - name: cart-service
-            image: micromart-cart
-          - name: order-service
-            image: micromart-order
-          - name: payment-service
-            image: micromart-payment
-          - name: notification-service
-            image: micromart-notification
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Check if service changed
-        id: changes
-        uses: dorny/paths-filter@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          filters: |
-            changed:
-              - 'services/${{ matrix.service.name }}/**'
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
 
-      - name: Login to Docker Hub
-        if: steps.changes.outputs.changed == 'true'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+  e2e:
+    name: End-to-end test (Docker Compose)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Build and push image
-        if: steps.changes.outputs.changed == 'true'
-        uses: docker/build-push-action@v5
+      - name: Create .env for the test run
+        run: |
+          cp .env.example .env
+          sed -i 's/^PAYMENT_SUCCESS_RATE=.*/PAYMENT_SUCCESS_RATE=1.0/' .env
+
+      - name: Build and start the whole stack
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - uses: actions/setup-python@v5
         with:
-          context: ./services/${{ matrix.service.name }}
-          push: true
+          python-version: "3.12"
+
+      - name: Run the end-to-end test
+        run: |
+          pip install -r tests/e2e/requirements.txt
+          pytest tests/e2e -v
+
+      - name: Check the notification service consumed the order event
+        run: docker compose logs notification-service | grep -q "confirmed for user"
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  k8s-validate:
+    name: Validate Kubernetes manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+
+      - name: Render the dev overlay
+        run: kubectl kustomize k8s/overlays/dev > rendered.yaml
+
+      - name: Validate against Kubernetes and Gateway API schemas
+        run: |
+          kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            rendered.yaml k8s/gateway argocd
+
+  publish:
+    name: Build, scan and push (${{ matrix.service }})
+    needs: [e2e, k8s-validate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth, catalog, cart, order, payment, notification]
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/micromart-${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
           tags: |
-            ${{ secrets.DOCKER_USERNAME }}/${{ matrix.service.image }}:latest
-            ${{ secrets.DOCKER_USERNAME }}/${{ matrix.service.image }}:${{ github.sha }}
+            type=sha,format=long,prefix=
+            type=raw,value=latest
+
+      - name: Build image for scanning
+        uses: docker/build-push-action@v6
+        with:
+          context: services/${{ matrix.service }}-service
+          load: true
+          tags: scan-target:${{ matrix.service }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      # Report-only for now: findings are printed but do not fail the pipeline.
+      - name: Scan image for vulnerabilities (Trivy)
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: scan-target:${{ matrix.service }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Push image to GitHub Container Registry
+        uses: docker/build-push-action@v6
+        with:
+          context: services/${{ matrix.service }}-service
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+
+  update-manifests:
+    name: Pin new image tag in the dev overlay (GitOps)
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set image tags to this commit
+        run: |
+          sed -i -E "s|(newTag: ).*|\1${GITHUB_SHA}|" k8s/overlays/dev/kustomization.yaml
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s/overlays/dev/kustomization.yaml
+          if git diff --cached --quiet; then
+            echo "Nothing to update"
+          else
+            git commit -m "chore(k8s): deploy ${GITHUB_SHA::7} [skip ci]"
+            git pull --rebase
+            git push
+          fi
