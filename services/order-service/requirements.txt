@@ -4,4 +4,4 @@ asyncpg==0.32.0
 aio-pika==10.2.3
 httpx==0.29.0
 pydantic==2.14.4
-prometheus-fastapi-instrumentator==8.1.0
+prometheus-fastapi-instrumentator==8.1.1
